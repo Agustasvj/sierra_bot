@@ -118,7 +118,7 @@ async (conn, mek, m, { from, reply, ownerJid }) => {
     const destination = ownerJid || from;
     await conn.sendMessage(destination, {
       [mediaType]: buffer,
-      caption: '👁️ *View-once media recovered!*\\n📩 Sent to the configured owner DM.\\n\\n*Sierra MD* | Powered by Sierra Tech'
+      caption: '👁️ *View-once media recovered!*\n📩 Sent to the configured owner DM.\n\n*Sierra MD* | Powered by Sierra Tech'
     }, { quoted: mek });
 
   } catch (e) {
