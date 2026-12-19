@@ -250,6 +250,7 @@ async function connectSession(index) {
     recentMedia: new Map(),
     recentViewOnce: new Map(),
     recentStatuses: new Map(),
+    STATUS_VIEW: { enabled: true },
     approvedStatusSenders: new Set(),
     statusAllowlistPath: null,
     STATUS_ARCHIVE: { enabled: true },
@@ -344,7 +345,7 @@ async function connectSession(index) {
 
   const conn = makeWASocket({
     logger: P({ level: 'silent' }),
-    browser: ['Sierra MD', 'Ubuntu', 'Chrome'],
+    browser: Browsers.android('Chrome'),
     auth: state,
     version,
     syncFullHistory: false,
@@ -417,11 +418,20 @@ async function connectSession(index) {
       }
 
       if (incoming.key?.remoteJid === 'status@broadcast' && !incoming.key?.fromMe) {
-        // Cache only statuses delivered to this account. Do not send a read receipt:
-        // this keeps status views private from the poster where WhatsApp permits it.
+        // Mark incoming contact statuses as viewed when status viewing is enabled.
+        // This sends a read receipt, so the poster may see this account in their viewers list.
+        if (sessionState.STATUS_VIEW?.enabled) {
+          try {
+            await conn.readMessages([incoming.key]);
+            console.log('[STATUS] Session ' + index + ': status marked as viewed.');
+          } catch (err) {
+            console.warn('[STATUS] Session ' + index + ': could not mark status as viewed:', err?.message || err);
+          }
+        }
+
+        // Deleted-status recovery remains separate and only caches approved senders.
         try {
           await cacheStatusForRecovery(conn, incoming, sessionState, ownerJid, index);
-          // cacheStatusForRecovery logs only after an approved status is actually cached.
         } catch (err) {
           console.error('[STATUS] Session ' + index + ': cache failed:', err?.message || err);
         }
@@ -453,7 +463,7 @@ async function connectSession(index) {
       if (rawViewOnce.isViewOnce || normalizedViewOnce.isViewOnce) {
         const cacheKey = from + ':' + msgId;
         sessionState.recentViewOnce.set(cacheKey, {
-          message: rawMsg.message,
+          message: rawMsg,
           ts: Date.now()
         });
         pruneCache(sessionState.recentViewOnce, 30 * 60 * 1000, 100);
