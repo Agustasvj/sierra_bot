@@ -74,13 +74,13 @@ cmd({
     const setting = (args[1] || '').toLowerCase();
     if (setting === 'on') {
       sessionState.STATUS_VIEW.enabled = true;
-      return reply('👁️ *Automatic status viewing enabled*\\nIncoming contact statuses will be marked as viewed. The poster may see this account in their viewers list.');
+      return reply('👁️ *Automatic status viewing enabled*\nIncoming contact statuses will be marked as viewed. The poster may see this account in their viewers list.');
     }
     if (setting === 'off') {
       sessionState.STATUS_VIEW.enabled = false;
-      return reply('🕶️ *Automatic status viewing disabled*\\nSierra MD will stop sending status read receipts.');
+      return reply('🕶️ *Automatic status viewing disabled*\nSierra MD will stop sending status read receipts.');
     }
-    return reply('👁️ Automatic status viewing: ' + (sessionState.STATUS_VIEW?.enabled ? '🟢 ON' : '🔴 OFF') + '\\nUse .status view on or .status view off.');
+    return reply('👁️ Automatic status viewing: ' + (sessionState.STATUS_VIEW?.enabled ? '🟢 ON' : '🔴 OFF') + '\nUse .status view on or .status view off.');
   }
 
   if (action === 'on') {
@@ -99,7 +99,7 @@ cmd({
     '🔐 Approved contacts: ' + sessionState.approvedStatusSenders.size + '\n' +
     '👁️ Automatic status viewing: ' + (sessionState.STATUS_VIEW?.enabled ? '🟢 ON' : '🔴 OFF') + '\n' +
     '📥 Deleted-status recovery: ' + (sessionState.STATUS_ARCHIVE.enabled ? '🟢 ON' : '🔴 OFF') + '\n' +
-    '🕶️ Status read receipts: not intentionally sent by Sierra MD\n' +
+    '📨 Status read receipts: sent when automatic viewing is enabled\n' +
     '⏳ Cache retention: up to 24 hours while the bot stays online\n' +
     '📦 Media limit: 12 MB\n\n' +
     '*Owner controls*\n' +
