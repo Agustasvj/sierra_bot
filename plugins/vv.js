@@ -62,12 +62,12 @@ function getQuotedMedia(quotedMessage) {
 
 cmd({
   pattern: 'vv',
-  desc: 'Manual fallback for view-once recovery (automatic detection is enabled)',
+  desc: 'Recover a view-once photo or video by replying with the command',
   category: 'owner',
   dontAddCommandList: true,
   filename: __filename
 },
-async (conn, mek, m, { from, reply, ownerJid }) => {
+async (conn, mek, m, { from, reply, ownerJid, sessionState }) => {
   try {
     const contextInfo =
       mek.message?.extendedTextMessage?.contextInfo ||
@@ -77,25 +77,42 @@ async (conn, mek, m, { from, reply, ownerJid }) => {
     const quotedMessage = contextInfo?.quotedMessage;
 
     if (!quotedMessage) {
-      return await reply('ℹ️ Automatic view-once detection is enabled. For manual recovery, reply to a supported view-once photo or video.');
+      return await reply('ℹ️ Reply directly to a view-once photo or video with .vv to recover it.');
     }
 
-    const { mediaType, media } = getQuotedMedia(quotedMessage);
+    // WhatsApp's quotedMessage often omits the encrypted media locator and key.
+    // Use the original message captured in memory when it arrived, but only now,
+    // after the owner explicitly invokes .vv as a reply.
+    const stanzaId = contextInfo?.stanzaId;
+    const cachedEntry = stanzaId && sessionState?.recentViewOnce
+      ? sessionState.recentViewOnce.get(from + ':' + stanzaId)
+      : null;
+
+    const cachedMedia = cachedEntry?.message
+      ? getQuotedMedia(cachedEntry.message)
+      : {};
+    const quotedMedia = getQuotedMedia(quotedMessage);
+    const { mediaType, media } =
+      cachedMedia.media && (cachedMedia.media.url || cachedMedia.media.directPath)
+        ? cachedMedia
+        : quotedMedia.media && (quotedMedia.media.url || quotedMedia.media.directPath)
+          ? quotedMedia
+          : cachedMedia.media
+            ? cachedMedia
+            : quotedMedia;
 
     if (!media) {
-      return await reply("❌ That doesn't seem to contain a supported photo or video. Try replying directly to the original view-once message.");
+      return await reply("❌ That doesn't seem to contain a supported photo or video. Reply directly to the original view-once message with .vv.");
     }
 
-    // Fail with a useful explanation rather than passing an incomplete node to
-    // Baileys, which otherwise reports a generic missing URL/directPath error.
     if (!media.url && !media.directPath) {
       throw new Error(
-        'The quoted media payload is incomplete: WhatsApp did not include a download URL or directPath. Automatic recovery may already have handled this message.'
+        'WhatsApp did not provide a usable media download locator in either the quote or the temporarily cached original message. Try sending a fresh view-once message and reply with .vv.'
       );
     }
     if (!media.mediaKey) {
       throw new Error(
-        'The quoted media payload is missing its media key, so it cannot be decrypted. Automatic recovery may already have handled this message.'
+        'The original media encryption key is missing. Try sending a fresh view-once message and reply with .vv.'
       );
     }
 
