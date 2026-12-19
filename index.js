@@ -228,57 +228,6 @@ async function forwardDeletedStatusToOwner(conn, status, ownerJid, statusId, ind
   console.log('[STATUS] Session ' + index + ': deleted status forwarded to owner DM.');
 }
 
-async function forwardViewOnceToOwner(conn, rawMsg, ownerJid, index) {
-  const rawContent = rawMsg.message || {};
-  const normalized = normalizeMessageContent(rawContent) || rawContent;
-  const candidates = [rawContent, normalized];
-  let extracted = { content: {}, isViewOnce: false };
-
-  for (const candidate of candidates) {
-    const result = extractViewOnce(candidate);
-    if (result.isViewOnce) {
-      extracted = result;
-      break;
-    }
-  }
-  if (!extracted.isViewOnce) return false;
-
-  const content = extracted.content;
-  const mediaType = content.imageMessage ? 'image' :
-    content.videoMessage ? 'video' : null;
-  const media = mediaType ? content[mediaType + 'Message'] : null;
-  if (!media) {
-    console.warn('[VIEW-ONCE] Session ' + index + ': detected an unsupported view-once payload.');
-    return false;
-  }
-
-  const stream = await downloadContentFromMessage(media, mediaType);
-  const chunks = [];
-  let total = 0;
-  for await (const chunk of stream) {
-    total += chunk.length;
-    if (total > 12 * 1024 * 1024) {
-      throw new Error('View-once media exceeds the 12 MB recovery limit.');
-    }
-    chunks.push(chunk);
-  }
-  if (!total) throw new Error('View-once media download was empty.');
-
-  const remoteJid = rawMsg.key.remoteJid || '';
-  const senderJid = rawMsg.key.participant || rawMsg.key.participantPn || remoteJid;
-  const sender = String(senderJid).split('@')[0].split(':')[0];
-  const source = remoteJid.endsWith('@g.us') ? 'Group: ' + remoteJid.split('@')[0] : 'Private chat';
-
-  await conn.sendMessage(ownerJid, {
-    [mediaType]: Buffer.concat(chunks, total),
-    caption: '👁️ *Automatic view-once recovery*\n' +
-      '📩 *Sender:* ' + (sender ? '+' + sender : 'Unknown') + '\n' +
-      '💬 *Source:* ' + source + '\n' +
-      '_Forwarded automatically to your Sierra MD owner DM._'
-  });
-  console.log('[VIEW-ONCE] Session ' + index + ': forwarded ' + mediaType + ' from ' + sender + ' to owner DM.');
-  return true;
-}
 
 async function connectSession(index) {
   if (connectingSessions.has(index)) return;
@@ -299,8 +248,7 @@ async function connectSession(index) {
     processedUpdates: new Set(),
     recentMessages: new Map(),
     recentMedia: new Map(),
-    recoveredViewOnce: new Set(),
-    processingViewOnce: new Set(),
+    recentViewOnce: new Map(),
     recentStatuses: new Map(),
     approvedStatusSenders: new Set(),
     statusAllowlistPath: null,
@@ -498,33 +446,19 @@ async function connectSession(index) {
       if (mek.type === 'append' && timestamp &&
           (Date.now() / 1000 - timestamp) > 300) continue;
 
-      // Automatically forward supported incoming view-once photos/videos to the owner DM.
-      if (!isFromMe && !sessionState.recoveredViewOnce.has(msgId)) {
-        const rawViewOnce = extractViewOnce(rawMsg.message);
-        const normalizedForDetection = normalizeMessageContent(rawMsg.message) || rawMsg.message;
-        const normalizedViewOnce = extractViewOnce(normalizedForDetection);
-        const isViewOnce = rawViewOnce.isViewOnce || normalizedViewOnce.isViewOnce;
-        if (isViewOnce && !sessionState.processingViewOnce.has(msgId)) {
-          sessionState.processingViewOnce.add(msgId);
-          try {
-            const recovered = await forwardViewOnceToOwner(conn, rawMsg, ownerJid, index);
-            if (recovered) {
-              sessionState.recoveredViewOnce.add(msgId);
-              while (sessionState.recoveredViewOnce.size > 500) {
-                sessionState.recoveredViewOnce.delete(sessionState.recoveredViewOnce.values().next().value);
-              }
-            }
-          } catch (err) {
-            console.error('[VIEW-ONCE] Session ' + index + ': recovery failed:', err?.message || err);
-            await conn.sendMessage(ownerJid, {
-              text: '⚠️ Sierra MD detected view-once media but could not recover it: ' +
-                (err?.message || 'unknown error')
-            }).catch(() => {});
-          } finally {
-            sessionState.processingViewOnce.delete(msgId);
-          }
-        }
+      // Keep the original encrypted view-once message briefly for manual .vv replies.
+      // This cache does not download or forward media; it is used only when .vv is invoked.
+      const rawViewOnce = extractViewOnce(rawMsg.message);
+      const normalizedViewOnce = extractViewOnce(normalizeMessageContent(rawMsg.message) || rawMsg.message);
+      if (rawViewOnce.isViewOnce || normalizedViewOnce.isViewOnce) {
+        const cacheKey = from + ':' + msgId;
+        sessionState.recentViewOnce.set(cacheKey, {
+          message: rawMsg.message,
+          ts: Date.now()
+        });
+        pruneCache(sessionState.recentViewOnce, 30 * 60 * 1000, 100);
       }
+
 
       // Some Baileys sessions first emit a placeholder and later emit the decrypted
       // message with the same ID. Run view-once detection before this duplicate guard.
