@@ -70,6 +70,19 @@ cmd({
       : '📭 No approved contacts yet. Add one with .status add 2547XXXXXXXX');
   }
 
+  if (action === 'view') {
+    const setting = (args[1] || '').toLowerCase();
+    if (setting === 'on') {
+      sessionState.STATUS_VIEW.enabled = true;
+      return reply('👁️ *Automatic status viewing enabled*\\nIncoming contact statuses will be marked as viewed. The poster may see this account in their viewers list.');
+    }
+    if (setting === 'off') {
+      sessionState.STATUS_VIEW.enabled = false;
+      return reply('🕶️ *Automatic status viewing disabled*\\nSierra MD will stop sending status read receipts.');
+    }
+    return reply('👁️ Automatic status viewing: ' + (sessionState.STATUS_VIEW?.enabled ? '🟢 ON' : '🔴 OFF') + '\\nUse .status view on or .status view off.');
+  }
+
   if (action === 'on') {
     sessionState.STATUS_ARCHIVE.enabled = true;
     return reply('🟢 *Deleted-status recovery enabled*\nOnly statuses from your approved contacts will be cached. A cached status is sent to your owner DM only if WhatsApp reports that its poster deleted it.');
@@ -84,6 +97,7 @@ cmd({
   return reply(
     '📸 *SIERRA MD — STATUS RECOVERY*\n\n' +
     '🔐 Approved contacts: ' + sessionState.approvedStatusSenders.size + '\n' +
+    '👁️ Automatic status viewing: ' + (sessionState.STATUS_VIEW?.enabled ? '🟢 ON' : '🔴 OFF') + '\n' +
     '📥 Deleted-status recovery: ' + (sessionState.STATUS_ARCHIVE.enabled ? '🟢 ON' : '🔴 OFF') + '\n' +
     '🕶️ Status read receipts: not intentionally sent by Sierra MD\n' +
     '⏳ Cache retention: up to 24 hours while the bot stays online\n' +
@@ -92,6 +106,7 @@ cmd({
     '• .status add 2547XXXXXXXX\n' +
     '• .status remove 2547XXXXXXXX\n' +
     '• .status list\n' +
+    '• .status view on / off\n' +
     '• .status on\n' +
     '• .status off\n\n' +
     '_Only statuses delivered to this WhatsApp account from approved phone-number contacts can be cached. This does not bypass the poster’s audience/privacy settings._'
